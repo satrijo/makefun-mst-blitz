@@ -5,8 +5,20 @@ def solve():
     in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     fname = os.listdir(in_dir)[0]
-    with open(os.path.join(in_dir, fname), "rb") as f:
-        raw = f.read()
+    fd = os.open(f"{in_dir}/{fname}", os.O_RDONLY)
+    sz = os.fstat(fd).st_size
+    raw = os.read(fd, sz)
+    if len(raw) < sz:
+        chunks = [raw]
+        rem_sz = sz - len(raw)
+        while rem_sz > 0:
+            chunk = os.read(fd, rem_sz)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            rem_sz -= len(chunk)
+        raw = b"".join(chunks)
+    os.close(fd)
 
     nl = raw.find(b"\n")
     first = raw[:nl].split() if nl >= 0 else raw.split()
@@ -29,7 +41,7 @@ def solve():
             wb = toks[4::3]
             step = max(1, m >> 8)
             samp = sorted(map(int, wb[::step]))
-            k = int(len(samp) * min(0.35, (7.0 * n) / m))
+            k = int(len(samp) * min(0.35, (5.5 * n) / m))
             if k < 4:
                 k = 4
             if k >= len(samp):
@@ -37,10 +49,12 @@ def solve():
             if samp[k] < samp[-1]:
                 piv_b = str(samp[k]).encode()
                 plen = len(piv_b)
+                _len = len
+                _int = int
                 low_edges = sorted(
-                    (int(b), int(ub[i]), int(vb[i]))
+                    (_int(b), _int(ub[i]), _int(vb[i]))
                     for i, b in enumerate(wb)
-                    if (lb := len(b)) < plen or (lb == plen and b <= piv_b)
+                    if (lb := _len(b)) <= plen and (lb < plen or b <= piv_b)
                 )
                 p = [-1] * n
                 total = 0
@@ -195,7 +209,11 @@ def solve():
             us = nums[2::3]
             vs = nums[3::3]
             ws = nums[4::3]
-            order = sorted(range(m), key=ws.__getitem__)
+            if m == n - 1:
+                order = range(m)
+            else:
+                order = list(range(m))
+                order.sort(key=ws.__getitem__)
             p = [-1] * n
             total = 0
             need = n - 1
@@ -244,8 +262,13 @@ def solve():
             ans = total if not need else -1
 
     out_name = fname[:-3] + ".out" if fname.endswith(".in") else fname + ".out"
-    with open(os.path.join(out_dir, out_name), "wb") as f:
-        f.write(f"{ans}\n".encode())
+    ofd = os.open(
+        f"{out_dir}/{out_name}",
+        os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+        0o644,
+    )
+    os.write(ofd, f"{ans}\n".encode())
+    os.close(ofd)
     os._exit(0)
 
 
